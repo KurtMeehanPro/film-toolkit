@@ -1,6 +1,6 @@
 # Film Toolkit
 
-Version 0.1.0 provides an Apple silicon Metal renderer and a hardware-only H.264 export and verification path. Applications supply their own C++ data and Metal shaders.
+Version 0.2.0 adds sample-based audio preparation and guide muxing. The toolkit also provides an Apple silicon Metal renderer and a hardware-only H.264 export and verification path. Applications supply their own C++ data and Metal shaders.
 
 ## Host build
 
@@ -62,5 +62,32 @@ shasum -a 256 -c checks/verified.sha256
 ```
 
 Keep the movie, PNGs, settings, manifests, logs, timings and checks. The final receipt hashes the render receipt as a file without following its entries. Removing `frames.nv12` leaves final verification valid. Render checks and further encoding require the original raw file. The toolkit never rebuilds a receipt during a check. The build manifest is retained as evidence and only checked against application files during production. Receipts detect changes against a trusted copy, without authenticating the author.
+
+## Add authorized audio to an accepted silent movie
+
+Run these commands from the application root with an existing silent H.264 MP4 and one to four authorized PCM WAV or ALAC assets. Use the [tab-separated plan](docs/audio-plan.md). Keep the plan and inputs under `data/`. For an accepted movie in a run directory, use the SHA-256 receipt beside the movie or in the run's `checks/` directory. One entry must identify that exact movie relative to the run root. Supply the trusted SHA-256 of the receipt and each input in the plan. Unrelated receipt paths are never followed.
+
+```bash
+driver="$FILM_TOOLKIT/scripts/audio.sh"
+plan="data/inputs/guide.tsv"
+/bin/bash "$driver" preflight guide-01 "$plan"
+/bin/bash "$driver" prepare guide-01 "$plan"
+/bin/bash "$driver" mux guide-01 "$plan"
+/bin/bash "$driver" verify guide-01 "$plan"
+```
+
+Proceed only after each stage succeeds. Preflight checks the approved video, input hashes, source bounds, coverage, mix and capacity. Prepare repeats the checks and reserves a fresh `data/output/guide-01`. The stages use the existing FFmpeg installation with the ALAC encoder, framehash, hash, showinfo and audio filters. No GPU or hardware video encoder is required for this workflow.
+
+- Trimming, offsets and duration use samples per channel after conversion to stereo 48 kHz. Offsets are zero-based. Gain is in dB. Overlapping tracks sum with no automatic normalization. Uncovered intervals require explicit padding permission. No loops or synthesized sounds are added.
+- The mix must be finite and peak below 0 dBFS. Lower the specified gains if needed. The silence policy applies to the combined mix and its decoded 24-bit ALAC track. `prepared.m4a` is that track. `guide.mp4` copies the original H.264 and the prepared ALAC streams. No picture is re-encoded.
+- Verification checks stream counts and codecs, continuous packet and decoded timelines from zero, exact sample count, packet SHA-256 including presentation timestamps, decoded video frames and color metadata, and the SHA-256 of decoded stereo signed 32-bit PCM. Input hashes are checked again. `inputs.tsv`, stage timings and `checks/identity.log` preserve provenance and results.
+- Keep the entire run, including the prepared track and evidence. A failed stage leaves its files for diagnosis. Choose a fresh name before another attempt. Keep the accepted receipt trusted separately.
+
+From inside the complete run, even after relocation and without original inputs, check the fixed list of run-relative files with either command.
+
+```bash
+/bin/bash "$FILM_TOOLKIT/scripts/audio.sh" check-accepted
+shasum -a 256 -c checks/verified.sha256
+```
 
 See [provenance](PROVENANCE.md) and the [GPLv3 license](LICENSE).
