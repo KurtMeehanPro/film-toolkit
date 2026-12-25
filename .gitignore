@@ -1,0 +1,10 @@
+# Local data, generated artifacts, build products, and review worktrees
+/data/
+/build/
+/staging/
+.DS_Store
+._*
+.env
+.env.*
+*.pem
+*.key
